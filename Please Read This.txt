@@ -1,0 +1,268 @@
+﻿============================================================
+ Real-time Translation Subtitles - User Guide
+============================================================
+
+This file covers three things:
+  1. What this program is and what it does
+  2. How to get the two API keys it needs
+  3. How to use it: settings, start, hotkeys
+
+Chinese version: see the .txt file with the Chinese filename
+in the same folder.
+
+
+------------------------------------------------------------
+1. WHAT THIS IS
+------------------------------------------------------------
+
+A small window that floats on top of every other window.
+
+It captures the audio your computer is playing (not your microphone),
+transcribes it to text in real time, translates that text, and shows
+the result in the always-on-top window.
+
+Typical uses:
+  - Voice/video calls with someone speaking another language
+  - Watching foreign videos with no subtitles ("raw" episodes in
+    English, Japanese, Korean or other languages)
+  - Online meetings, lectures, livestreams
+
+It does not modify any other app and does not send messages anywhere.
+It only draws a subtitle layer on your screen.
+
+
+------------------------------------------------------------
+2. BEFORE YOU START
+------------------------------------------------------------
+
+OS:      Windows 10 / 11 (64-bit)
+Network: Internet required (recognition and translation are cloud-based)
+Audio:   Speakers or headphones both work. It captures the audio sent
+         to your output device, so headphones are fine.
+
+If you received an "AudioTranslate" folder:
+  Just double-click AudioTranslate.exe. No Python needed.
+
+(If the folder only contains .py source and run.bat, install Python 3.10+
+ from python.org first. When installing, tick "Add python.exe to PATH".
+ Then double-click run.bat; missing dependencies install automatically.)
+
+
+------------------------------------------------------------
+3. GET THE TWO API KEYS
+------------------------------------------------------------
+
+The program needs two keys:
+  A. Speech recognition key - turns audio into text
+  B. Translation key        - turns text into another language
+
+Recognition: pick one. Alibaba Cloud if you are in mainland China,
+Deepgram if you are outside China.
+Translation: DeepSeek is cheapest and best for CN/EN. For Japanese or
+Korean video, Gemini is the best choice. OpenAI / Moonshot / Qwen also work.
+
+
+=========== A-1. Alibaba Cloud Bailian (mainland China) ===========
+
+Good for: users in mainland China who can complete real-name verification.
+Price: about CNY 0.86 per hour of audio.
+Important: the model is only available in the Beijing region, so the key
+must also be created in the Beijing region.
+
+1. Open https://bailian.console.aliyun.com
+   Sign in with Taobao or Alipay, or register an account.
+
+2. Real-name verification (required)
+   Account Center -> Real-name verification -> Individual -> Alipay face
+   scan, about 10 seconds. Without it you cannot activate the service or
+   create a key.
+
+3. Activate the service
+   The first visit shows a service agreement. Accept it.
+   No popup means it is already activated - continue.
+
+4. Switch region (the step people get wrong)
+   Use the region selector at the top of the console and choose
+   "China North 2 (Beijing)". A key from another region returns 403,
+   and the error message does not tell you why.
+
+5. Create the API key
+   Left menu -> "API Key" -> "Create API Key".
+   Set permission to "All". Choosing "Custom" without ticking the speech
+   models causes 403.
+   Copy the key immediately (looks like sk-xxxxxxxx). It is shown only once.
+
+6. Top up CNY 10
+   New accounts get free quota, but it expires. CNY 10 lasts a long time.
+
+
+=========== A-2. Deepgram (outside China) ===========
+
+Good for: users outside China, or anyone who needs strong English accuracy.
+Price: about $0.46 per hour of audio (often discounted to $0.29).
+New accounts get $200 of credit - over 400 hours. Card is for identity
+verification only; the credit is free.
+
+1. Open https://console.deepgram.com/signup
+   Sign up with your email and verify it.
+
+2. Go to "API Keys" and click "Create a New API Key".
+   Any comment will do; keep the default permissions.
+
+3. Copy the key. It is displayed once.
+
+
+=========== B. Translation key ===========
+
+DeepSeek is recommended: cheap, good Chinese, supports streaming.
+
+1. Open https://platform.deepseek.com
+   Register with a phone number or email.
+
+2. Left menu -> "Top up". Minimum CNY 10.
+   With a zero balance, calls return 402.
+
+3. Left menu -> "API keys" -> "Create API key". Copy it (sk-xxxxxxxx).
+
+Cost: this program translates one sentence at a time. Three hours a day
+costs roughly a few cents.
+
+For Japanese / Korean video, Gemini gives the best translation:/n   Open https://aistudio.google.com/apikey, sign in with a Google account,
+   "Get API key" -> "Create API key". Free tier available. Pick the
+   "Gemini" preset in Settings and paste only the key.
+
+Already have an OpenAI / Moonshot / Qwen / Gemini key? Use it directly -
+just pick the matching preset in Settings. No code changes.
+
+
+------------------------------------------------------------
+4. ENTER THE KEYS AND START
+------------------------------------------------------------
+
+1. Double-click AudioTranslate.exe (or run.bat). The window appears near
+   the top center of your screen.
+   The UI follows your system language: English on an English system.
+
+2. Click "Settings" in the top-right corner.
+
+3. "ASR provider" - pick the one you registered:
+     Alibaba Cloud -> only the "DashScope Key" field is shown. Paste the
+                      A-1 key.
+     Deepgram      -> only "Deepgram Key" and "ASR model" are shown.
+                      Paste the A-2 key. Leave the model as nova-3
+                      (nova-3 is also the best one for JP/KR recognition).
+
+4. "Translator" - pick one:
+     DeepSeek                -> paste the key from step B (best for CN/EN)
+     Gemini                  -> paste the Google AI Studio key (best for JP/KR)
+     OpenAI / Moonshot / Qwen -> paste the matching key
+     Custom                  -> enter the base URL and model yourself,
+                                e.g. local Ollama:
+                                URL   http://localhost:11434/v1
+                                model qwen2.5:7b
+
+5. "Direction": left = what you hear, right = what you read.
+   The ⇄ button swaps the two.
+     Hearing English, want Chinese -> left "Auto", right "简体中文"
+     Hearing Chinese, want English -> left "Auto", right "English"
+     Japanese / Korean video       -> left "日本語" / "한국어", right "简体中文"
+   "Auto" only covers mixed Chinese/English. For any other language pick
+   the source language explicitly - recognition is far more accurate.
+
+6. "Audio source": leave it on "Default loopback" to start with.
+   Change it only if no audio is captured.
+
+7. Click "Save", then click "Start" on the main window.
+
+8. Play some audio. The window shows the original text first (small grey
+   lines), then the translation (large white lines).
+   Up to 10 entries are kept by default; scroll to review, oldest are
+   dropped. Change it to 1-30 in Settings if you want.
+
+9. Common controls:
+     Ctrl+Alt+M       mute / unmute temporarily
+     Drag title bar   move the window
+     Drag bottom-right corner   resize
+     Right-click      menu (start/stop, mute, settings, quit)
+
+Window position, size, font size and opacity are remembered.
+
+
+------------------------------------------------------------
+5. NO AUDIO CAPTURED
+------------------------------------------------------------
+
+It captures what the system is playing, not the microphone, so audio must
+actually be playing out loud.
+
+1. Make sure "Audio source" is "Default loopback".
+2. Make sure the player is not muted and is actually playing.
+3. Bluetooth headphones: start playback first, then click "Start", so the
+   system has already switched its output device.
+4. Still nothing: open the device dropdown in Settings and try the entries
+   that name your sound card or headphones, one by one.
+
+Privacy note: it captures the whole system output. Background music, chat
+notification sounds and system alerts all get transcribed. To keep it clean:
+  - Don't play anything else and turn off notifications (simplest)
+  - Install VB-CABLE and route the call app's output through it (cleanest)
+
+
+------------------------------------------------------------
+6. TROUBLESHOOTING
+------------------------------------------------------------
+
+Q: "API key is missing"
+A: Not entered, or entered but not saved. Always click "Save".
+
+Q: 401 / 403 / Invalid credentials
+A: Wrong key or wrong permissions. Alibaba Cloud keys must be created in
+   the Beijing region with permission "All". When copying a Deepgram key,
+   make sure there are no trailing spaces or line breaks.
+
+Q: 402
+A: Translation account balance is zero. Top up.
+
+Q: Original text appears, but no translation
+A: Translation key invalid or out of credit. Recognition works; only
+   translation is failing.
+
+Q: Slow or choppy recognition
+A: Unstable network to the provider. Use Alibaba Cloud inside China and
+   Deepgram outside; cross-border connections jitter.
+
+Q: A word or two is always wrong
+A: Phone audio is heavily compressed, this is normal. Names and technical
+   terms are harder.
+
+Q: Closing Settings also closes the whole program
+A: Bug in older versions, fixed. Use this build.
+
+Q: The window gets covered by another window
+A: It is always-on-top, so this is unusual. Full-screen games can cover it;
+   exit full-screen.
+
+
+------------------------------------------------------------
+7. ONE REQUEST
+------------------------------------------------------------
+
+If you use this during a call, let the other person know they are being
+translated live. Don't secretly record people. That's not a technical
+requirement, it's basic courtesy.
+
+
+------------------------------------------------------------
+FILES
+------------------------------------------------------------
+
+AudioTranslate.exe       main program, double-click to run
+Please Read This.txt     this file
+(Chinese guide)          the .txt file with a Chinese filename
+
+Your keys and window position are stored in:
+  %APPDATA%\AudioTranslate\config.json
+(Type %APPDATA% in the File Explorer address bar to find it.)
+
+Keys stay on your machine and are never uploaded anywhere else.
+To move to another PC, just copy that config.json across.
