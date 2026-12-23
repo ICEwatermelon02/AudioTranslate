@@ -120,6 +120,12 @@ class AppConfig:
     font_size: int = 20
     history_limit: int = 10  # 译文区保留的对照条数，设置里可调
     show_original: bool = True
+    # 窗口行为：穿透后鼠标可点穿到下层，锁定后禁止拖动/缩放。
+    # 两者都配了热键，避免穿透后连设置都点不开而无法恢复。
+    mouse_passthrough: bool = False
+    window_locked: bool = False
+    passthrough_hotkey: str = "ctrl+alt+t"
+    lock_hotkey: str = "ctrl+alt+l"
 
     @classmethod
     def load(cls) -> "AppConfig":

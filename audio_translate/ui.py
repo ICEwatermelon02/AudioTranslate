@@ -3,8 +3,8 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPalette, QPen, QTextCursor
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPalette, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSpinBox,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -81,6 +83,48 @@ QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 """
 
+# 悬停提示气泡：置顶无边框，浅底深字，替代 Qt 原生 tooltip（置顶窗上常被压住不显示）
+HINT_BUBBLE_CSS = """
+QLabel {
+  background: #2b3040; color: #eef1f7;
+  border: 1px solid #4b5266; border-radius: 6px;
+  padding: 6px 9px; font-size: 12px;
+}
+"""
+
+
+class HintBubble(QLabel):
+    """鼠标悬停在 ⓘ 上时弹出的说明气泡，始终置顶，点不到也不影响操作。"""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+        self.setWindowFlags(
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setStyleSheet(HINT_BUBBLE_CSS)
+        self.setWordWrap(True)
+        self.setMaximumWidth(260)
+        self.setMargin(2)
+        self.hide()
+
+    def show_text(self, text: str, anchor: QWidget) -> None:
+        """把气泡显示在 anchor 功能名的正下方，靠近但不遮挡。"""
+        self.setText(text)
+        self.adjustSize()
+        pos = anchor.mapToGlobal(QPoint(0, anchor.height() + 4))
+        screen = QGuiApplication.screenAt(pos)
+        if screen is not None:
+            geo = screen.availableGeometry()
+            pos.setX(min(pos.x(), geo.right() - self.width() - 8))
+            pos.setY(min(pos.y(), geo.bottom() - self.height() - 8))
+        self.move(pos)
+        self.show()
+        self.raise_()
+
 
 class LevelMeter(QWidget):
     def __init__(self) -> None:
@@ -117,6 +161,8 @@ class ResizeGrip(QWidget):
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self._window.locked:
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_origin = event.globalPosition().toPoint()
             self._start_size = self._window.size()
@@ -158,6 +204,8 @@ class TitleBar(QWidget):
         self._drag_offset: QPoint | None = None
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self._window.locked:
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_offset = event.globalPosition().toPoint() - self._window.frameGeometry().topLeft()
             event.accept()
@@ -182,6 +230,8 @@ class SubtitleWindow(QWidget):
         self.controller = None
         self._first_token = False
         self._last_level = 0.0
+        self._passthrough = bool(cfg.mouse_passthrough)
+        self._locked = bool(cfg.window_locked)
         self._max_lines = max(1, int(cfg.history_limit or 10))  # 译文区最多保留的对照条数
         self._history: list[tuple[str, str]] = []  # 已完成的 (原文, 译文)
         self._current_source = ""  # 当前正在翻译的原文
@@ -267,7 +317,7 @@ class SubtitleWindow(QWidget):
         bottom.setSpacing(8)
         self.level_meter = LevelMeter()
         bottom.addWidget(self.level_meter, 1)
-        self.hint_lbl = QLabel(t("hint.menu", hotkey=self.cfg.mute_hotkey.upper()))
+        self.hint_lbl = QLabel(self._hotkey_hint())
         self.hint_lbl.setObjectName("hint")
         bottom.addWidget(self.hint_lbl)
         self.grip = ResizeGrip(self)
@@ -306,6 +356,24 @@ class SubtitleWindow(QWidget):
         else:
             text = t("btn.start")
         self.btn_power.setText(text)
+
+    def show_notice(self, text: str) -> None:
+        """启动期提示：直接显示在字幕区，不用模态框阻塞交互。
+
+        以前用 QMessageBox.information 且 parent=主窗，会继承主窗的半透明深色
+        stylesheet，OK 按钮几乎透明、点不到，程序看起来像卡死。
+        """
+        self._set_status("stopped")
+        self.orig_lbl.setText(t("dep.hint_title"))
+        self.view.setPlainText(text)
+        cursor = self.view.textCursor()
+        cursor.select(QTextCursor.SelectionType.Document)
+        fmt = cursor.charFormat()
+        fmt.setForeground(QColor("#ffffff"))
+        fmt.setFontPointSize(max(9, int(self.cfg.font_size)))
+        cursor.setCharFormat(fmt)
+        cursor.clearSelection()
+        self.view.setTextCursor(cursor)
 
     def _set_status(self, status: str) -> None:
         colors = {
@@ -388,6 +456,45 @@ class SubtitleWindow(QWidget):
         self.orig_lbl.setText(t("sub.error_prefix") + message)
 
     # ---- 交互 ----
+    @property
+    def locked(self) -> bool:
+        return self._locked
+
+    @property
+    def passthrough(self) -> bool:
+        return self._passthrough
+
+    def set_window_locked(self, enabled: bool, persist: bool = True) -> None:
+        """锁定窗口：禁用标题栏拖动和右下角缩放手柄。"""
+        self._locked = bool(enabled)
+        self.grip.setVisible(not self._locked)
+        self.titlebar.setCursor(
+            Qt.CursorShape.ForbiddenCursor if self._locked else Qt.CursorShape.ArrowCursor
+        )
+        if persist:
+            self.cfg.window_locked = self._locked
+            try:
+                self.cfg.save()
+            except Exception:
+                pass
+
+    def set_mouse_passthrough(self, enabled: bool, persist: bool = True) -> None:
+        """鼠标穿透：事件直达下层窗口。穿透后用热键恢复，窗口本身点不到。"""
+        self._passthrough = bool(enabled)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, self._passthrough)
+        if persist:
+            self.cfg.mouse_passthrough = self._passthrough
+            try:
+                self.cfg.save()
+            except Exception:
+                pass
+
+    def toggle_passthrough(self) -> None:
+        self.set_mouse_passthrough(not self._passthrough)
+
+    def toggle_lock(self) -> None:
+        self.set_window_locked(not self._locked)
+
     def _on_power(self) -> None:
         if self.controller is not None:
             self.controller.toggle_running()
@@ -401,6 +508,14 @@ class SubtitleWindow(QWidget):
         menu = QMenu(self)
         menu.addAction(t("menu.toggle"), self._on_power)
         menu.addAction(t("menu.mute"), lambda: self.controller and self.controller.toggle_mute())
+        menu.addAction(
+            t("menu.passthrough", state=t("state.on") if self._passthrough else t("state.off")),
+            self.toggle_passthrough,
+        )
+        menu.addAction(
+            t("menu.lock", state=t("state.on") if self._locked else t("state.off")),
+            self.toggle_lock,
+        )
         menu.addAction(t("menu.settings"), self.open_settings)
         menu.addSeparator()
         menu.addAction(t("menu.quit"), QApplication.quit)
@@ -450,9 +565,21 @@ class SubtitleWindow(QWidget):
         if hasattr(self, "view"):
             self._render_translations()
         self.orig_lbl.setVisible(self.cfg.show_original)
+        # 穿透/锁定在 apply_config 后同步（不重复写盘）
+        self.set_mouse_passthrough(bool(self.cfg.mouse_passthrough), persist=False)
+        self.set_window_locked(bool(self.cfg.window_locked), persist=False)
         src_txt = t("lang.auto_short") if self.cfg.src_lang == "auto" else lang_native(self.cfg.src_lang)
         self.dir_lbl.setText(t("dir.pair", src=src_txt, dst=lang_native(self.cfg.dst_lang)))
-        self.hint_lbl.setText(t("hint.menu", hotkey=self.cfg.mute_hotkey.upper()))
+        self.hint_lbl.setText(self._hotkey_hint())
+
+    def _hotkey_hint(self) -> str:
+        """底部常驻热键提示：静音 / 穿透 / 锁定，防止穿透后点不到窗口忘了怎么恢复。"""
+        return t(
+            "hint.menu",
+            mute=(self.cfg.mute_hotkey or "").upper(),
+            passthrough=(self.cfg.passthrough_hotkey or "").upper(),
+            lock=(self.cfg.lock_hotkey or "").upper(),
+        )
 
     def apply_config(self, cfg: AppConfig) -> None:
         self.cfg = cfg
@@ -460,29 +587,35 @@ class SubtitleWindow(QWidget):
 
 
 class SettingsDialog(QDialog):
+    """设置窗口：四个标签页，固定 500x800，出现在翻译窗右侧且不被其遮挡。"""
+
     def __init__(self, cfg: AppConfig, parent=None) -> None:
         super().__init__(parent)
         self.cfg = cfg
         self.result_cfg: AppConfig | None = None
         self.setWindowTitle(t("dialog.title"))
-        self.setMinimumWidth(580)
+        # 主窗是置顶 Tool 窗，设置窗不置顶就会被压在后面。显式置顶 + 激活。
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         self.setStyleSheet(DIALOG_CSS)
+        self._hint_bubble = HintBubble()  # ⓘ 悬停说明气泡（置顶自绘）
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(12, 12, 12, 12)
 
-        # 设置项已经不少，低分辨率屏会顶出屏幕，套一层滚动区兜底
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        container = QWidget()
-        form = QFormLayout(container)
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setSpacing(10)
-        scroll.setWidget(container)
-        outer.addWidget(scroll, 1)
+        self.tabs = QTabWidget()
+        # 四个标签均分整行宽度，文字居中，不再挤在左半边
+        self.tabs.tabBar().setExpanding(True)
+        outer.addWidget(self.tabs, 1)
 
+        # ---- 四个标签页，每页独立滚动 ----
+        form_general = QFormLayout()
+        self._add_form_tab(t("tab.general"), form_general)
+        form_api = QFormLayout()
+        self._add_form_tab(t("tab.api"), form_api)
+        self._add_text_tab(t("tab.help"), t("help.title") + "\n\n" + t("help.body"))
+        self._add_text_tab(t("tab.other"), t("other.about"), rich=True)
+
+        # ---- 控件 ----
         self.device_combo = QComboBox()
         self.device_combo.addItem(t("device.default"), -1)
         try:
@@ -510,12 +643,10 @@ class SettingsDialog(QDialog):
         self.swap_btn.setToolTip(t("tip.swap"))
         self.swap_btn.clicked.connect(self._swap_lang)
 
-        # 设备名可能很长（"扬声器 (Realtek(R) Audio) (48000Hz, 2ch)"），
-        # 不限制的话会把整张表单撑宽，这里改成长度上限 + 省略号。
+        # 长设备名不撑宽表单，超长省略
         for combo in (self.device_combo, self.src_combo, self.dst_combo):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(12)
-        # 语言两个框并排占两倍宽度，长度上限收紧一点，避免整行顶出对话框
         self.src_combo.setMinimumContentsLength(8)
         self.dst_combo.setMinimumContentsLength(8)
 
@@ -526,6 +657,8 @@ class SettingsDialog(QDialog):
 
         self.ptt_edit = QLineEdit(cfg.ptt_key)
         self.mute_edit = QLineEdit(cfg.mute_hotkey)
+        self.passthrough_hotkey_edit = QLineEdit(cfg.passthrough_hotkey)
+        self.lock_hotkey_edit = QLineEdit(cfg.lock_hotkey)
 
         self.font_spin = QSpinBox()
         self.font_spin.setRange(12, 40)
@@ -541,6 +674,10 @@ class SettingsDialog(QDialog):
 
         self.show_orig_check = QCheckBox("")
         self.show_orig_check.setChecked(bool(cfg.show_original))
+        self.passthrough_check = QCheckBox("")
+        self.passthrough_check.setChecked(bool(cfg.mouse_passthrough))
+        self.lock_check = QCheckBox("")
+        self.lock_check.setChecked(bool(cfg.window_locked))
 
         # ---- 识别服务商 ----
         self.asr_combo = QComboBox()
@@ -572,71 +709,186 @@ class SettingsDialog(QDialog):
         self.translate_base_edit = QLineEdit(cfg.deepseek_base_url)
         self.translate_model_edit = QLineEdit(cfg.deepseek_model)
 
-        # 源语言 / 目标语言并排，中间一个对调按钮
+        # 源/目标语言上下排列，避免并排过长把右侧控件挤出窗口
         lang_box = QWidget()
-        lang_row = QHBoxLayout(lang_box)
-        lang_row.setContentsMargins(0, 0, 0, 0)
-        lang_row.setSpacing(6)
-        lang_row.addWidget(self.src_combo, 1)
-        lang_row.addWidget(self.swap_btn)
-        lang_row.addWidget(self.dst_combo, 1)
+        lang_grid = QGridLayout(lang_box)
+        lang_grid.setContentsMargins(0, 0, 0, 0)
+        lang_grid.setSpacing(4)
+        lang_grid.addWidget(self.src_combo, 0, 0)
+        lang_grid.addWidget(self.swap_btn, 0, 1)
+        lang_grid.addWidget(self.dst_combo, 1, 0)
+        self.swap_btn.setFixedSize(34, 26)
 
-        form.addRow(t("label.device"), self.device_combo)
-        form.addRow(t("label.lang"), lang_box)
-        form.addRow(t("label.mode"), self.mode_combo)
-        form.addRow(t("label.ptt"), self.ptt_edit)
-        form.addRow(t("label.mute"), self.mute_edit)
-        form.addRow(t("label.font"), self.font_spin)
-        form.addRow(t("label.history"), self.history_spin)
-        form.addRow(t("label.opacity"), self.opacity_slider)
-        form.addRow(t("label.show_orig"), self.show_orig_check)
+        # ---- 常规页 ----
+        form_general.addRow(t("label.device"), self.device_combo)
+        form_general.addRow(t("label.lang"), lang_box)
+        form_general.addRow(t("label.mode"), self.mode_combo)
+        form_general.addRow(t("label.ptt"), self.ptt_edit)
+        form_general.addRow(t("label.mute"), self.mute_edit)
+        form_general.addRow(t("label.font"), self.font_spin)
+        form_general.addRow(t("label.history"), self.history_spin)
+        form_general.addRow(t("label.opacity"), self.opacity_slider)
+        form_general.addRow(t("label.show_orig"), self.show_orig_check)
+        form_general.addRow(t("label.passthrough"), self.passthrough_check)
+        form_general.addRow(t("label.passthrough_hotkey"), self.passthrough_hotkey_edit)
+        form_general.addRow(t("label.lock"), self.lock_check)
+        form_general.addRow(t("label.lock_hotkey"), self.lock_hotkey_edit)
+
+        # ---- API 页 ----
+        form_api.addRow(t("label.asr"), self.asr_combo)
+        form_api.addRow(t("label.dashscope"), self.dashscope_edit)
+        form_api.addRow(t("label.deepgram"), self.deepgram_edit)
+        form_api.addRow(t("label.asr_model"), self.asr_model_edit)
+        form_api.addRow(t("label.translate"), self.translate_combo)
+        form_api.addRow(t("label.translate_key"), self.translate_key_edit)
+        form_api.addRow(t("label.translate_base"), self.translate_base_edit)
+        form_api.addRow(t("label.translate_model"), self.translate_model_edit)
+
+        self._dashscope_row = self._row_widgets(form_api, self.dashscope_edit)
+        self._deepgram_row = self._row_widgets(form_api, self.deepgram_edit) + self._row_widgets(
+            form_api, self.asr_model_edit
+        )
+        self._translate_detail_row = self._row_widgets(
+            form_api, self.translate_base_edit
+        ) + self._row_widgets(form_api, self.translate_model_edit)
 
         note = QLabel(t("note.apikey"))
         note.setWordWrap(True)
-        form.addRow(note)
-
-        form.addRow(t("label.asr"), self.asr_combo)
-        form.addRow(t("label.dashscope"), self.dashscope_edit)
-        form.addRow(t("label.deepgram"), self.deepgram_edit)
-        form.addRow(t("label.asr_model"), self.asr_model_edit)
-
-        # 只显示当前服务商相关的行，避免一堆灰色禁用的输入框把对话框拉长
-        self._dashscope_row = self._row_widgets(form, self.dashscope_edit)
-        self._deepgram_row = self._row_widgets(form, self.deepgram_edit) + self._row_widgets(
-            form, self.asr_model_edit
-        )
-
-        form.addRow(t("label.translate"), self.translate_combo)
-        form.addRow(t("label.translate_key"), self.translate_key_edit)
-        form.addRow(t("label.translate_base"), self.translate_base_edit)
-        form.addRow(t("label.translate_model"), self.translate_model_edit)
-
-        # 预设服务不需要露地址和模型，选「自定义」才显示这两行
-        self._translate_detail_row = self._row_widgets(
-            form, self.translate_base_edit
-        ) + self._row_widgets(form, self.translate_model_edit)
-
+        form_api.addRow(note)
         provider_note = QLabel(t("note.provider"))
         provider_note.setWordWrap(True)
-        form.addRow(provider_note)
+        form_api.addRow(provider_note)
 
         self.asr_combo.currentIndexChanged.connect(self._sync_provider_fields)
         self.translate_combo.currentIndexChanged.connect(self._sync_provider_fields)
         self._sync_provider_fields()
 
+        # 说明移进 ⓘ tooltip 后，左侧只剩短功能名（140）；右侧控件收窄到 240，不再撑满
+        self._refine_form(form_general, 140, 240)
+        self._refine_form(form_api, 140, 240)
+
+        # ---- 底部按钮 ----
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         cancel = QPushButton(t("btn.cancel"))
         save = QPushButton(t("btn.save"))
         cancel.clicked.connect(self.reject)
         save.clicked.connect(self._save)
+        buttons.setSpacing(10)  # 两个按钮之间留空隙，不再挤成一坨
         buttons.addWidget(cancel)
         buttons.addWidget(save)
         outer.addLayout(buttons)
 
+        # 固定 500x450，超高屏按可用高度收缩
         screen = QGuiApplication.primaryScreen()
-        available = screen.availableGeometry().height() if screen is not None else 900
-        self.resize(620, min(available * 4 // 5, 920))
+        avail = screen.availableGeometry() if screen is not None else None
+        w, h = 500, 450
+        if avail is not None:
+            h = min(h, max(380, avail.height() - 40))
+        self.resize(w, h)
+        self.setMinimumSize(460, 360)
+        self._place_near_parent()
+
+    def _add_form_tab(self, title: str, form: QFormLayout) -> QWidget:
+        """建一个带滚动区的表单页，返回容器。"""
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        container = QWidget()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(10)
+        container.setLayout(form)
+        scroll.setWidget(container)
+        lay.addWidget(scroll)
+        self.tabs.addTab(page, title)
+        return page
+
+    def _refine_form(self, form: QFormLayout, label_width: int, field_width: int) -> None:
+        """左侧只留「功能名 ⓘ」，原第二行说明移进悬停气泡；字段列限宽，不再撑满整窗。"""
+        for row in range(form.rowCount()):
+            label_item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+            if label_item is not None:
+                label = label_item.widget()
+                if isinstance(label, QLabel):
+                    text = label.text()
+                    if "\n" in text:
+                        name, hint = text.split("\n", 1)
+                        label.setText(f"{name} ⓘ")
+                        label.setProperty("hint_text", hint.strip())
+                        label.installEventFilter(self)  # 用气泡显示说明，不依赖 Qt 原生 tooltip
+                    label.setWordWrap(False)
+                    label.setMaximumWidth(label_width)
+            field_item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+            if field_item is not None:
+                widget = field_item.widget()
+                # 提示性 QLabel（API 说明）不限宽，让它按容器宽度自动折行
+                if widget is not None and not isinstance(widget, QLabel):
+                    widget.setMaximumWidth(field_width)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        """鼠标进出 ⓘ 功能名时显示/隐藏说明气泡。"""
+        if isinstance(obj, QLabel) and obj.property("hint_text"):
+            if event.type() == QEvent.Type.Enter:
+                self._hint_bubble.show_text(str(obj.property("hint_text")), obj)
+            elif event.type() == QEvent.Type.Leave:
+                self._hint_bubble.hide()
+        return super().eventFilter(obj, event)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self._hint_bubble.hide()
+        super().closeEvent(event)
+
+    def _add_text_tab(self, title: str, text: str, rich: bool = False) -> QWidget:
+        """建一个纯文字滚动页（帮助/其他）。rich=True 时用富文本，支持可点击链接。"""
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(4, 8, 4, 8)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setAlignment(Qt.AlignmentFlag.AlignTop)
+        if rich:
+            label.setTextFormat(Qt.TextFormat.RichText)
+            label.setOpenExternalLinks(True)  # <a href> 点击用系统浏览器打开
+        scroll.setWidget(label)
+        lay.addWidget(scroll)
+        self.tabs.addTab(page, title)
+        return page
+
+    def _place_near_parent(self) -> None:
+        """放到翻译窗右侧；放不下则左侧；再不行放到下方。尽量避免重叠。"""
+        main = self.parentWidget()
+        screen = QGuiApplication.primaryScreen()
+        geo = screen.availableGeometry() if screen is not None else None
+        if main is not None:
+            mg = main.frameGeometry()
+            x, y = mg.right() + 16, mg.top()
+            # 右侧放不下 → 左侧；左侧也放不下 → 下方
+            if geo is not None:
+                if x + self.width() > geo.right():
+                    x = mg.left() - self.width() - 16
+                if x < geo.left():
+                    x = mg.left()
+                    y = mg.bottom() + 16
+        else:
+            x, y = 120, 80
+        if geo is not None:
+            x = max(geo.left() + 8, min(x, geo.right() - self.width() - 8))
+            y = max(geo.top() + 8, min(y, geo.bottom() - self.height() - 8))
+        self.move(x, y)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        # exec() 内部会 show，这里抢回焦点，确保压在主窗之上
+        self.raise_()
+        self.activateWindow()
 
     @staticmethod
     def _select_data(combo: QComboBox, value) -> None:
@@ -682,7 +934,9 @@ class SettingsDialog(QDialog):
         src_lang = str(self.src_combo.currentData() or "auto")
         dst_lang = str(self.dst_combo.currentData() or "zh")
         if src_lang != "auto" and src_lang == dst_lang:
-            QMessageBox.warning(self, t("dialog.title"), t("err.same_lang"))
+            box = QMessageBox(QMessageBox.Icon.Warning, t("dialog.title"), t("err.same_lang"), QMessageBox.StandardButton.Ok, self)
+            box.setStyleSheet(DIALOG_CSS)
+            box.exec()
             return
         cfg = replace(
             self.cfg,
@@ -696,6 +950,10 @@ class SettingsDialog(QDialog):
             history_limit=int(self.history_spin.value()),
             opacity=float(self.opacity_slider.value()) / 100.0,
             show_original=bool(self.show_orig_check.isChecked()),
+            mouse_passthrough=bool(self.passthrough_check.isChecked()),
+            window_locked=bool(self.lock_check.isChecked()),
+            passthrough_hotkey=self.passthrough_hotkey_edit.text().strip() or "ctrl+alt+t",
+            lock_hotkey=self.lock_hotkey_edit.text().strip() or "ctrl+alt+l",
             asr_provider=str(self.asr_combo.currentData()),
             dashscope_api_key=self.dashscope_edit.text().strip(),
             deepgram_api_key=self.deepgram_edit.text().strip(),

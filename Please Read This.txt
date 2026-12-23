@@ -127,7 +127,8 @@ DeepSeek is recommended: cheap, good Chinese, supports streaming.
 Cost: this program translates one sentence at a time. Three hours a day
 costs roughly a few cents.
 
-For Japanese / Korean video, Gemini gives the best translation:/n   Open https://aistudio.google.com/apikey, sign in with a Google account,
+For Japanese / Korean video, Gemini gives the best translation:
+   Open https://aistudio.google.com/apikey, sign in with a Google account,
    "Get API key" -> "Create API key". Free tier available. Pick the
    "Gemini" preset in Settings and paste only the key.
 
@@ -143,9 +144,12 @@ just pick the matching preset in Settings. No code changes.
    the top center of your screen.
    The UI follows your system language: English on an English system.
 
-2. Click "Settings" in the top-right corner.
+2. Click "Settings" in the top-right corner. Settings has four tabs:
+   General / API setup / Help / Other. The window is 500x450 by default;
+   scroll for more. It opens beside the subtitle window, never behind it.
+   Each option has a ⓘ mark - hover over it to see its explanation.
 
-3. "ASR provider" - pick the one you registered:
+3. Open the "API setup" tab. "ASR provider" - pick the one you registered:
      Alibaba Cloud -> only the "DashScope Key" field is shown. Paste the
                       A-1 key.
      Deepgram      -> only "Deepgram Key" and "ASR model" are shown.
@@ -179,11 +183,19 @@ just pick the matching preset in Settings. No code changes.
    Up to 10 entries are kept by default; scroll to review, oldest are
    dropped. Change it to 1-30 in Settings if you want.
 
-9. Common controls:
+9. Common controls (the three hotkeys are also shown at the bottom of the
+   main window, so you can follow them if you forget):
      Ctrl+Alt+M       mute / unmute temporarily
-     Drag title bar   move the window
-     Drag bottom-right corner   resize
-     Right-click      menu (start/stop, mute, settings, quit)
+     Ctrl+Alt+T       toggle click-through (clicks pass through the window)
+     Ctrl+Alt+L       toggle window lock (disable move and resize)
+     Drag title bar   move the window (disabled while locked)
+     Drag bottom-right corner   resize (grip hidden while locked)
+     Right-click      menu (start/stop, mute, click-through, lock, settings, quit)
+
+Click-through and window lock can also be toggled in the "General" tab;
+their hotkeys are editable there. Note: while click-through is on the
+window cannot be clicked - press Ctrl+Alt+T to restore. While locked the
+resize grip disappears - press Ctrl+Alt+L to unlock.
 
 Window position, size, font size and opacity are remembered.
 
@@ -235,6 +247,10 @@ Q: A word or two is always wrong
 A: Phone audio is heavily compressed, this is normal. Names and technical
    terms are harder.
 
+Q: On startup it says "One more step / Please configure API Key" and seems stuck
+A: Not stuck. The notice is shown right in the subtitle area. Open
+   "Settings", enter your keys and save.
+
 Q: Closing Settings also closes the whole program
 A: Bug in older versions, fixed. Use this build.
 
@@ -259,6 +275,7 @@ FILES
 AudioTranslate.exe       main program, double-click to run
 Please Read This.txt     this file
 (Chinese guide)          the .txt file with a Chinese filename
+github.com/ICEwatermelon02/AudioTranslate   project repo (free & open source)
 
 Your keys and window position are stored in:
   %APPDATA%\AudioTranslate\config.json

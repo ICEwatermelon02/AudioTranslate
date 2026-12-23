@@ -8,6 +8,13 @@ hiddenimports = []
 hiddenimports += collect_submodules('dashscope')
 tmp_ret = collect_all('pyaudiowpatch')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+# 随包附带最新说明书与说明文件
+datas += [
+    ('请阅读这个.txt', '.'),
+    ('Please Read This.txt', '.'),
+    ('README.md', '.'),
+    ('LICENSE', '.'),
+]
 
 
 a = Analysis(

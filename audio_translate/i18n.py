@@ -26,16 +26,27 @@ STRINGS: dict[str, dict[str, str]] = {
     "btn.cancel": {"zh": "取消", "en": "Cancel"},
     "btn.save": {"zh": "保存", "en": "Save"},
     # 底部提示
-    "hint.menu": {"zh": "{hotkey} 静音 · 右键菜单", "en": "{hotkey} mute · right-click for menu"},
+    "hint.menu": {
+        "zh": "{mute} 静音 · {passthrough} 穿透 · {lock} 锁定",
+        "en": "{mute} mute · {passthrough} pass-through · {lock} lock",
+    },
     # 右键菜单
     "menu.toggle": {"zh": "开始 / 停止", "en": "Start / Stop"},
     "menu.mute": {"zh": "静音切换", "en": "Toggle mute"},
     "menu.settings": {"zh": "设置", "en": "Settings"},
+    "menu.passthrough": {"zh": "鼠标穿透：{state}", "en": "Click-through: {state}"},
+    "menu.lock": {"zh": "窗口锁定：{state}", "en": "Lock window: {state}"},
+    "state.on": {"zh": "开", "en": "On"},
+    "state.off": {"zh": "关", "en": "Off"},
     "menu.quit": {"zh": "退出", "en": "Quit"},
     # 语言方向（标题栏）
     "dir.pair": {"zh": "{src} → {dst}", "en": "{src} → {dst}"},
     # 设置对话框
     "dialog.title": {"zh": "设置", "en": "Settings"},
+    "tab.general": {"zh": "常规", "en": "General"},
+    "tab.api": {"zh": "API 配置", "en": "API setup"},
+    "tab.help": {"zh": "帮助", "en": "Help"},
+    "tab.other": {"zh": "其他", "en": "Other"},
     "device.default": {
         "zh": "默认回环设备（跟随系统输出）",
         "en": "Default loopback (follows system output)",
@@ -76,6 +87,22 @@ STRINGS: dict[str, dict[str, str]] = {
     "label.show_orig": {
         "zh": "显示原文\n上方是否显示识别文本",
         "en": "Show source\nShow recognized text above",
+    },
+    "label.passthrough": {
+        "zh": "鼠标穿透\n开启后鼠标可点穿字幕窗，游戏/办公不挡操作（用热键恢复）",
+        "en": "Click-through\nLet mouse pass through the subtitle window (use hotkey to restore)",
+    },
+    "label.lock": {
+        "zh": "窗口锁定\n禁止拖动和缩放，防止误触改变位置",
+        "en": "Lock window\nDisable move and resize to prevent accidental changes",
+    },
+    "label.passthrough_hotkey": {
+        "zh": "穿透热键\n切换鼠标穿透的按键",
+        "en": "Click-through hotkey\nKey to toggle mouse passthrough",
+    },
+    "label.lock_hotkey": {
+        "zh": "锁定热键\n切换窗口锁定的按键",
+        "en": "Lock hotkey\nKey to toggle window lock",
     },
     "label.dashscope": {
         "zh": "DashScope Key\n阿里云语音识别密钥",
@@ -130,6 +157,60 @@ STRINGS: dict[str, dict[str, str]] = {
     "note.provider": {
         "zh": "识别与翻译可分别选服务商，按需选择即可。",
         "en": "ASR and translation can use different vendors — pick whatever suits your case.",
+    },
+    # 帮助页
+    "help.title": {"zh": "怎么使用", "en": "How to use"},
+    "help.body": {
+        "zh": (
+            "1. 先在「API 配置」里填好识别与翻译的 Key，保存。\n"
+            "2. 点主窗口的「开始」，小窗会显示原文与译文。\n"
+            "3. 看外语视频时，在「常规」把源语言选成视频的语言（如日本語）。\n"
+            "4. 拖动标题栏移动窗口，拖右下角斜纹缩放。\n\n"
+            "快捷键\n"
+            "  静音热键（默认 Ctrl+Alt+M）：临时掐断识别\n"
+            "  穿透热键（默认 Ctrl+Alt+T）：鼠标点穿字幕窗\n"
+            "  锁定热键（默认 Ctrl+Alt+L）：锁住窗口防误触\n"
+            "  按住 PTT 键（默认右 Ctrl）：按住才送音频\n\n"
+            "注意\n"
+            "  鼠标穿透后窗口无法点击，只能用穿透热键恢复。\n"
+            "  锁定时右下角缩放手柄也会失效，解锁后恢复。\n\n"
+            "详细说明请看随附的《请阅读这个.txt》。"
+        ),
+        "en": (
+            "1. Fill in the ASR and translation keys under \"API setup\", then save.\n"
+            "2. Click \"Start\" on the main window; original and translated text appear.\n"
+            "3. For foreign videos, set the source language to the video's language (e.g. 日本語).\n"
+            "4. Drag the title bar to move; drag the bottom-right grip to resize.\n\n"
+            "Hotkeys\n"
+            "  Mute (default Ctrl+Alt+M): pause recognition temporarily\n"
+            "  Click-through (default Ctrl+Alt+T): let clicks pass through the window\n"
+            "  Lock (default Ctrl+Alt+L): lock the window in place\n"
+            "  PTT key (default Right Ctrl): hold to send audio\n\n"
+            "Notes\n"
+            "  While click-through is on, the window cannot be clicked - use its hotkey to restore.\n"
+            "  While locked, the resize grip is disabled until unlocked.\n\n"
+            'For full details, see the bundled "Please Read This.txt".'
+        ),
+    },
+    "other.title": {"zh": "其他", "en": "Other"},
+    "other.about": {
+        "zh": (
+            "<b>AudioTranslate · 实时音频翻译字幕</b><br><br>"
+            "该程序免费开源，如果你是从第三方购买获得，请立刻退款。<br>"
+            'GitHub 仓库：<a href="https://github.com/ICEwatermelon02/AudioTranslate">'
+            "https://github.com/ICEwatermelon02/AudioTranslate</a><br><br>"
+            "本程序代码由 AI（腾讯混元 Hy）生成，配置保存在 "
+            "%APPDATA%\\AudioTranslate\\config.json。"
+        ),
+        "en": (
+            "<b>AudioTranslate · Real-time audio translation subtitles</b><br><br>"
+            "This program is free and open source. If you bought it from a third party, "
+            "request a refund immediately.<br>"
+            'GitHub repo: <a href="https://github.com/ICEwatermelon02/AudioTranslate">'
+            "https://github.com/ICEwatermelon02/AudioTranslate</a><br><br>"
+            "Code generated by AI (Tencent Hunyuan Hy). "
+            "Settings are stored in %APPDATA%\\AudioTranslate\\config.json."
+        ),
     },
     # 字幕区
     "sub.translating": {"zh": "翻译中…", "en": "Translating…"},
@@ -187,6 +268,14 @@ STRINGS: dict[str, dict[str, str]] = {
     "err.ptt_hotkey": {
         "zh": "PTT 热键注册失败：",
         "en": "Failed to register PTT hotkey: ",
+    },
+    "err.passthrough_hotkey": {
+        "zh": "穿透热键注册失败：",
+        "en": "Failed to register click-through hotkey: ",
+    },
+    "err.lock_hotkey": {
+        "zh": "锁定热键注册失败：",
+        "en": "Failed to register lock hotkey: ",
     },
 }
 

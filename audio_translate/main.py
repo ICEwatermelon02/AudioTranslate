@@ -145,6 +145,19 @@ class Controller:
         except Exception as exc:
             self.bridge.error.emit(t("err.mute_hotkey") + str(exc))
 
+        # 穿透/锁定热键：穿透后窗口点不到，必须靠热键恢复
+        for attr, callback, err_key in (
+            ("passthrough_hotkey", self.window.toggle_passthrough, "err.passthrough_hotkey"),
+            ("lock_hotkey", self.window.toggle_lock, "err.lock_hotkey"),
+        ):
+            hotkey = (getattr(self.cfg, attr, "") or "").strip()
+            if not hotkey:
+                continue
+            try:
+                self._hotkey_handles.append(keyboard.add_hotkey(hotkey, callback))
+            except Exception as exc:
+                self.bridge.error.emit(t(err_key) + str(exc))
+
         try:
             self._ptt_handles.append(
                 keyboard.on_press_key(self.cfg.ptt_key, lambda _e: self.set_ptt(True))
@@ -167,7 +180,11 @@ def main() -> int:
             from PySide6.QtWidgets import QApplication, QMessageBox
 
             app = QApplication(sys.argv)
-            QMessageBox.critical(None, t("dep.title"), message)
+            from .ui import DIALOG_CSS
+
+            box = QMessageBox(QMessageBox.Icon.Critical, t("dep.title"), message)
+            box.setStyleSheet(DIALOG_CSS)
+            box.exec()
         except Exception:
             pass
         return 1
@@ -207,7 +224,9 @@ def main() -> int:
     if cfg.asr_api_key() and cfg.deepseek_api_key:
         controller.start()
     else:
-        QMessageBox.information(window, t("dep.hint_title"), t("dep.hint_msg"))
+        # 不用模态框：它继承主窗半透明样式会让按钮看不见、点不动，程序像卡死。
+        # 直接把提示写进字幕区，用户仍可点“设置”继续配置。
+        window.show_notice(t("dep.hint_msg"))
 
     return app.exec()
 
